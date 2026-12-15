@@ -2,12 +2,12 @@ group = "app.noam"
 
 patches {
     about {
-        name = "Noam's Morphe Patches"
-        description = "My Morphe patches for the apps I use."
-        source = "git@github.com:ImNoammm/Noams-Morphe-Patches.git"
-        author = "ImNoammm"
+        name = "Chess Morphe Patches"
+        description = "Chess patches"
+        source = "git@github.com:loui771w/Chess-Morphe-Patches.git"
+        author = "loui771w"
         contact = "na"
-        website = "https://github.com/ImNoammm/Noams-Morphe-Patches"
+        website = "https://github.com/loui771w/Chess-Morphe-Patches"
         license = "GNU General Public License v3.0"
     }
 }
