@@ -3,6 +3,7 @@ package app.noam.extension.chesscom.settings;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -462,11 +463,69 @@ public final class MorpheSettingsActivity extends Activity {
         for (int i = 0; i < depths.length; i++) depths[i] = Analysis.DEPTH_NAMES[i] + " (" + Analysis.DEPTHS[i] + ")";
         list.addView(segments(depths, Analysis.depthIndex(), Analysis::setDepthIndex), cardParams());
 
+        list.addView(header("Shake to analyze"));
+        LinearLayout shake = card();
+        list.addView(shake, cardParams());
+        shake.addView(switchRow("Enabled", "Shake phone during a game to see Stockfish's best move.",
+            Features.isEnabled(Features.SHAKE_TO_ANALYZE), checked -> Features.setEnabled(Features.SHAKE_TO_ANALYZE, checked)));
+        shake.addView(divider(16));
+        shake.addView(shakeSensitivitySlider());
+
         list.addView(caption("Stockfish draws its arrows on finished games, the analysis boards, the game "
             + "explorer and Game Review; in a review by Lichess, on the moves Lichess didn't mark. Its eval "
             + "bar only shows where chess.com has none, so Game Review and the analysis board keep chess.com's "
             + "own. It never shows while a game is being played or in puzzles. Deeper searches take longer and "
             + "use more battery."));
+    }
+
+    /** Returns the current shake threshold (default 20.0 = 2000 stored). */
+    private int shakeThresholdValue() {
+        SharedPreferences prefs = Features.preferences();
+        if (prefs == null) return 2000; // 20.0 * 100
+        return prefs.getInt(Features.SHAKE_THRESHOLD, 2000);
+    }
+
+    private void setShakeThresholdValue(int value) {
+        SharedPreferences prefs = Features.preferences();
+        if (prefs != null) prefs.edit().putInt(Features.SHAKE_THRESHOLD, value).apply();
+    }
+
+    /** Slider for shake sensitivity: 10.0 to 35.0 m/s² in steps of 0.5 (stored as int * 100). */
+    private View shakeSensitivitySlider() {
+        LinearLayout row = card();
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        int current = shakeThresholdValue();
+        TextView label = text("Shake threshold: " + (current / 100f) + " m/s²", 15, TEXT);
+        row.addView(label);
+        SeekBar slider = new SeekBar(this);
+        // Range: 10.0 to 35.0 in steps of 0.5 -> 1000 to 3500 in steps of 50
+        // 1000, 1050, 1100, ..., 3500 = 51 steps (indices 0-50)
+        slider.setMax(50);
+        slider.setProgress((current - 1000) / 50);
+        slider.setProgressTintList(ColorStateList.valueOf(accent | 0xFF000000));
+        slider.setThumbTintList(ColorStateList.valueOf(accent | 0xFF000000));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                int threshold = 1000 + value * 50;
+                label.setText("Shake threshold: " + (threshold / 100f) + " m/s²");
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                int threshold = 1000 + bar.getProgress() * 50;
+                setShakeThresholdValue(threshold);
+            }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        row.addView(slider, params);
+        return row;
     }
 
     private void renderGameReview() {

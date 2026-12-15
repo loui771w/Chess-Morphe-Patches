@@ -9,6 +9,7 @@ import android.view.View;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -78,7 +79,7 @@ public final class Analysis {
     private Analysis() {}
 
     /** The position's FEN getter (an obfuscated interface method); set by the patch. */
-    private static String fenMethod() {
+    static String fenMethod() {
         return "";
     }
 
@@ -167,35 +168,148 @@ public final class Analysis {
 
     /** The position as a FEN with all six fields, or null. */
     public static String fen(Object position) {
+        if (position == null) return null;
+        Class<?> type = position.getClass();
+
+        // Strategy 1: Try patch's method name (cached)
+        Method getter = findFenGetterByName(type, fenMethod());
+        if (getter != null) {
+            String fen = invokeAndValidate(position, getter);
+            if (fen != null) return fen;
+        }
+
+        // Strategy 2: Try common FEN method names
+        for (String name : COMMON_FEN_NAMES) {
+            getter = findFenGetterByName(type, name);
+            if (getter != null) {
+                String fen = invokeAndValidate(position, getter);
+                if (fen != null) {
+                    // Cache the working method name for next time
+                    // (We can't easily update the patch's fenMethod, but we cache the getter)
+                    return fen;
+                }
+            }
+        }
+
+        // Strategy 3: Scan all methods for one returning valid FEN
+        return scanForFenGetter(position, type);
+    }
+
+    private static String invokeAndValidate(Object position, Method getter) {
         try {
-            if (fenGetter == null) fenGetter = findFenGetter(position.getClass());
-            if (fenGetter == null) return null;
-            Object value = fenGetter.invoke(position);
+            Object value = getter.invoke(position);
             if (!(value instanceof String)) return null;
-            String[] fields = ((String) value).trim().split(" +");
-            if (fields.length != 6 || fields[0].split("/", -1).length != 8) return null;
-            StringBuilder fen = new StringBuilder(fields[0]);
-            for (int i = 1; i < fields.length; i++) fen.append(' ').append(fields[i]);
-            return fen.toString();
-        } catch (Throwable throwable) {
+            return normalizeFen(((String) value).trim());
+        } catch (Throwable t) {
             return null;
         }
     }
 
-    private static Method findFenGetter(Class<?> type) {
-        String name = fenMethod();
-        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
-            for (Class<?> implemented : c.getInterfaces()) {
-                try {
-                    Method method = implemented.getMethod(name);
-                    if (method.getReturnType() == String.class) return method;
-                } catch (NoSuchMethodException ignored) {
-                    // Not this interface.
-                }
-            }
+    /** Accepts full 6-field FEN or 4-field partial (no halfmove/fullmove), returns 6-field FEN or null. */
+    private static String normalizeFen(String raw) {
+        String[] fields = raw.split(" +");
+        // Full FEN: 6 fields, 8 ranks
+        if (fields.length == 6 && fields[0].split("/", -1).length == 8) {
+            StringBuilder fen = new StringBuilder(fields[0]);
+            for (int i = 1; i < 6; i++) fen.append(' ').append(fields[i]);
+            return fen.toString();
+        }
+        // Partial FEN from BoardState.toString(): 4 fields (piece placement, side, castling, ep)
+        if (fields.length == 4 && fields[0].split("/", -1).length == 8) {
+            StringBuilder fen = new StringBuilder(fields[0]);
+            for (int i = 1; i < 4; i++) fen.append(' ').append(fields[i]);
+            fen.append(" 0 1"); // halfmove=0, fullmove=1
+            return fen.toString();
         }
         return null;
     }
+
+    private static Method findFenGetterByName(Class<?> type, String name) {
+        if (name == null || name.isEmpty()) return null;
+        // 1. Check interfaces (public + package-private)
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            for (Class<?> implemented : c.getInterfaces()) {
+                try {
+                    Method m = implemented.getMethod(name);
+                    if (m.getReturnType() == String.class) return m;
+                } catch (NoSuchMethodException ignored) {}
+                try {
+                    Method m = implemented.getDeclaredMethod(name);
+                    if (m.getReturnType() == String.class) { m.setAccessible(true); return m; }
+                } catch (NoSuchMethodException ignored) {}
+            }
+        }
+        // 2. Check class & superclasses
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name);
+                if (m.getReturnType() == String.class) { m.setAccessible(true); return m; }
+            } catch (NoSuchMethodException ignored) {}
+        }
+        return null;
+    }
+
+    private static String scanForFenGetter(Object position, Class<?> type) {
+        // Collect all no-arg String methods from class, superclasses, and interfaces
+        List<Method> candidates = new ArrayList<>();
+
+        // Check all public methods (including inherited from Object like toString())
+        for (Method m : type.getMethods()) {
+            if (m.getParameterCount() == 0 && m.getReturnType() == String.class) {
+                candidates.add(m);
+            }
+        }
+
+        // Also check declared methods on class hierarchy (for package-private/protected)
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getParameterCount() == 0 && m.getReturnType() == String.class) {
+                    // Avoid duplicates
+                    boolean exists = false;
+                    for (Method existing : candidates) {
+                        if (existing.getName().equals(m.getName()) && existing.getDeclaringClass().equals(m.getDeclaringClass())) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) candidates.add(m);
+                }
+            }
+            for (Class<?> iface : c.getInterfaces()) {
+                for (Method m : iface.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 0 && m.getReturnType() == String.class) {
+                        boolean exists = false;
+                        for (Method existing : candidates) {
+                            if (existing.getName().equals(m.getName()) && existing.getDeclaringClass().equals(m.getDeclaringClass())) {
+                                exists = true;
+                                break;
+                            }
+                        }
+                        if (!exists) candidates.add(m);
+                    }
+                }
+            }
+        }
+        for (Method m : candidates) {
+            try {
+                m.setAccessible(true);
+                Object value = m.invoke(position);
+                if (!(value instanceof String)) continue;
+                String raw = ((String) value).trim();
+                Utils.log("FEN scan: " + m.getName() + "() = '" + raw + "'");
+                String fen = normalizeFen(raw);
+                if (fen != null) return fen;
+            } catch (Throwable ignored) {}
+        }
+        Utils.log("FEN scan: no valid FEN found among " + candidates.size() + " candidates");
+        return null;
+    }
+
+    private static final String[] COMMON_FEN_NAMES = {
+        "getFen", "getFEN", "fen", "toFen", "toFEN", "getFenString", "getFENString",
+        "getBoardFen", "getBoardFEN", "boardFen", "boardFEN", "positionFen", "positionFEN",
+        "exportFen", "exportFEN", "toString"  // Last resort - some toString() return FEN
+    };
 
     public static int depthIndex() {
         SharedPreferences preferences = Features.preferences();

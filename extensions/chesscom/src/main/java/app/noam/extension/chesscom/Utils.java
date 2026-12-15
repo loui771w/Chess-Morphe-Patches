@@ -134,6 +134,22 @@ public final class Utils {
         Log.e(TAG, message, throwable);
     }
 
+    /** Copies text to the system clipboard. */
+    public static void copyToClipboard(String text) {
+        if (application == null || text == null) return;
+        try {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                application.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                android.content.ClipData clip = android.content.ClipData.newPlainText("Morphe Debug", text);
+                clipboard.setPrimaryClip(clip);
+                toast("Copied to clipboard");
+            }
+        } catch (Throwable t) {
+            logError("Copy to clipboard failed", t);
+        }
+    }
+
     private static final class ActivityTracker implements Application.ActivityLifecycleCallbacks {
         @Override
         public void onActivityCreated(Activity activity, Bundle savedInstanceState) {

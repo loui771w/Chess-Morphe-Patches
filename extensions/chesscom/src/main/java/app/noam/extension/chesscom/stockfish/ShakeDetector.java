@@ -3,6 +3,7 @@ package app.noam.extension.chesscom.stockfish;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -11,8 +12,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.util.List;
 
 import app.noam.extension.chesscom.Features;
@@ -24,7 +27,7 @@ import app.noam.extension.chesscom.board.BoardViews;
  * Detects shake gestures and triggers Stockfish analysis of the current board position.
  */
 public final class ShakeDetector implements SensorEventListener, Application.ActivityLifecycleCallbacks {
-    private static final float SHAKE_THRESHOLD = 12.0f; // m/s^2
+    private static final float DEFAULT_SHAKE_THRESHOLD = 20.0f; // m/s^2 - higher default to avoid accidental triggers
     private static final long SHAKE_COOLDOWN_MS = 2000; // Minimum time between shakes
     private static final long ANALYSIS_TIMEOUT_MS = 10_000; // Max time to wait for analysis
 
@@ -46,6 +49,15 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         t.setPriority(Thread.MIN_PRIORITY);
         return t;
     });
+
+    private static float getShakeThreshold() {
+        SharedPreferences prefs = Features.preferences();
+        if (prefs == null) return DEFAULT_SHAKE_THRESHOLD;
+        int stored = prefs.getInt(Features.SHAKE_THRESHOLD, -1);
+        if (stored < 0) return DEFAULT_SHAKE_THRESHOLD;
+        // Stored as int (threshold * 100), so 12.0f = 1200
+        return stored / 100f;
+    }
 
     private ShakeDetector(Context context) {
         sensorManager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
@@ -89,9 +101,11 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         float y = event.values[1];
         float z = event.values[2];
         float gForce = (float) Math.sqrt(x * x + y * y + z * z);
+        float threshold = getShakeThreshold();
 
-        if (gForce > SHAKE_THRESHOLD) {
+        if (gForce > threshold) {
             lastShakeTime = now;
+            Utils.log("Shake detected: gForce=" + gForce + ", threshold=" + threshold);
             analyzeCurrentPosition();
         }
     }
@@ -104,36 +118,73 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         Activity activity = activityRef.get();
         if (activity == null || activity.isFinishing()) return;
 
+        StringBuilder debugInfo = new StringBuilder();
+        debugInfo.append("=== Shake Analysis Debug ===\n");
+        debugInfo.append("Activity: ").append(activity.getClass().getName()).append("\n");
+
         View decor = activity.getWindow().getDecorView();
         View boardView = findBoardView(decor);
         if (boardView == null) {
-            Utils.toast("No board found");
+            debugInfo.append("ERROR: No board view found\n");
+            copyAndShowError(debugInfo, "No board found");
             return;
         }
+        debugInfo.append("Board view: ").append(boardView.getClass().getName()).append("\n");
 
-        Object board = BoardViews.host((ViewGroup) boardView);
+        Object board = getBoardFromView(boardView, debugInfo);
         if (board == null) {
-            // Try the view itself for v2 board
-            if (BoardViews.V2_BOARD.equals(boardView.getClass().getName())) {
-                board = boardView;
-            }
-        }
-        if (board == null) {
-            Utils.toast("Could not access board");
+            copyAndShowError(debugInfo, "Could not access board");
             return;
         }
+        debugInfo.append("Board: ").append(board.getClass().getName()).append("\n");
 
         Object position = BoardViews.position(board);
         if (position == null) {
-            Utils.toast("No position available");
+            debugInfo.append("ERROR: Board position is null\n");
+            debugInfo.append("Board class: ").append(board.getClass().getName()).append("\n");
+            copyAndShowError(debugInfo, "No position available");
             return;
         }
+        debugInfo.append("Position: ").append(position.getClass().getName()).append("\n");
 
         String fen = Analysis.fen(position);
         if (fen == null) {
-            Utils.toast("Could not read position");
+            debugInfo.append("ERROR: Could not read FEN from position\n");
+            debugInfo.append("Position class: ").append(position.getClass().getName()).append("\n");
+            debugInfo.append("Position superclass: ").append(position.getClass().getSuperclass().getName()).append("\n");
+            debugInfo.append("Position interfaces: ");
+            for (Class<?> iface : position.getClass().getInterfaces()) {
+                debugInfo.append(iface.getName()).append(", ");
+            }
+            debugInfo.append("\n");
+            debugInfo.append("FEN method name (from patch): '").append(Analysis.fenMethod()).append("'\n");
+
+            // Debug: show all methods on interfaces that return String
+            debugInfo.append("\n--- Methods returning String on interfaces ---\n");
+            for (Class<?> iface : position.getClass().getInterfaces()) {
+                debugInfo.append("Interface: ").append(iface.getName()).append("\n");
+                for (Method m : iface.getMethods()) {
+                    if (m.getReturnType() == String.class) {
+                        debugInfo.append("  ").append(m.getName()).append("()\n");
+                    }
+                }
+            }
+
+            // Debug: show all methods on the class itself that return String
+            debugInfo.append("\n--- Methods returning String on class ---\n");
+            for (Class<?> c = position.getClass(); c != null; c = c.getSuperclass()) {
+                debugInfo.append("Class: ").append(c.getName()).append("\n");
+                for (Method m : c.getDeclaredMethods()) {
+                    if (m.getReturnType() == String.class) {
+                        debugInfo.append("  ").append(m.getName()).append("()\n");
+                    }
+                }
+            }
+
+            copyAndShowError(debugInfo, "Could not read position");
             return;
         }
+        debugInfo.append("FEN: ").append(fen).append("\n");
 
         analyzing = true;
         WORKER.execute(() -> {
@@ -181,6 +232,70 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                 Utils.toast("Analysis timed out");
             }
         }, ANALYSIS_TIMEOUT_MS);
+    }
+
+    /**
+     * Gets the board object from a board view.
+     * For old ChessBoardView: finds its PieceView child (which has custom getParent()).
+     * For V2 board: the view itself is the board.
+     */
+    private Object getBoardFromView(View boardView, StringBuilder debugInfo) {
+        String className = boardView.getClass().getName();
+
+        // V2 board: the view itself is the board
+        if (BoardViews.V2_BOARD.equals(className)) {
+            debugInfo.append("Using V2 board directly\n");
+            return boardView;
+        }
+
+        // Old ChessBoardView: find its PieceView child
+        if (BoardViews.CHESS_BOARD_VIEW.equals(className) && boardView instanceof ViewGroup) {
+            ViewGroup chessBoardView = (ViewGroup) boardView;
+            debugInfo.append("Old ChessBoardView found, searching for PieceView child...\n");
+
+            // Look for a child that has a custom getParent() method (not ViewParent)
+            for (int i = 0; i < chessBoardView.getChildCount(); i++) {
+                View child = chessBoardView.getChildAt(i);
+                debugInfo.append("  Child ").append(i).append(": ").append(child.getClass().getName()).append("\n");
+
+                // Check if this child has a getParent() method that returns non-ViewParent
+                try {
+                    for (Method method : child.getClass().getMethods()) {
+                        if ("getParent".equals(method.getName())
+                                && method.getParameterTypes().length == 0
+                                && method.getReturnType() != ViewParent.class) {
+                            debugInfo.append("    Found PieceView with custom getParent()\n");
+                            Object board = method.invoke(child);
+                            if (board != null) {
+                                debugInfo.append("    Board retrieved: ").append(board.getClass().getName()).append("\n");
+                                return board;
+                            }
+                        }
+                    }
+                } catch (Throwable t) {
+                    debugInfo.append("    Error checking child: ").append(t.getMessage()).append("\n");
+                }
+            }
+
+            // Fallback: try BoardViews.host on the ChessBoardView itself (might work in some versions)
+            debugInfo.append("  Trying BoardViews.host on ChessBoardView directly...\n");
+            Object board = BoardViews.host(chessBoardView);
+            if (board != null) {
+                debugInfo.append("    Success via BoardViews.host\n");
+                return board;
+            }
+        }
+
+        debugInfo.append("ERROR: Could not find board from view: ").append(className).append("\n");
+        return null;
+    }
+
+    private void copyAndShowError(StringBuilder debugInfo, String errorMsg) {
+        debugInfo.append("\n=== End Debug ===");
+        String fullInfo = debugInfo.toString();
+        Utils.logError("Shake analysis: " + errorMsg, new Exception(fullInfo));
+        Utils.copyToClipboard(fullInfo);
+        Utils.toast(errorMsg + " (debug info copied to clipboard)");
     }
 
     /**

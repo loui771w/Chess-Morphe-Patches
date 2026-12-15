@@ -7,7 +7,6 @@ import app.noam.patches.chesscom.misc.extension.MainApplicationOnCreateFingerpri
 import app.noam.patches.chesscom.shared.Constants
 import app.noam.patches.chesscom.shared.markFeaturePatched
 import app.noam.patches.chesscom.shared.indexOfFirstOrThrow
-import app.noam.patches.chesscom.shared.methodReference
 import com.android.tools.smali.dexlib2.Opcode
 
 /** The extension's ShakeDetector class. */
@@ -26,16 +25,13 @@ val shakeDetectorPatch = bytecodePatch(
     execute {
         markFeaturePatched("shakeToAnalyzePatched")
 
-        // Add ShakeDetector initialization in MainApplication.onCreate after Utils.onApplicationCreate
+        // Add ShakeDetector initialization in MainApplication.onCreate right after super.onCreate()
         MainApplicationOnCreateFingerprint.method.apply {
             val superCall = indexOfFirstOrThrow(description = "super.onCreate()") {
                 it.opcode == Opcode.INVOKE_SUPER
             }
-            val utilsCall = indexOfFirstOrThrow(superCall + 1, description = "Utils.onApplicationCreate") {
-                it.opcode == Opcode.INVOKE_STATIC && it.methodReference?.name == "onApplicationCreate"
-            }
             addInstruction(
-                utilsCall + 1,
+                superCall + 1,
                 "invoke-static/range { p0 .. p0 }, $SHAKE_DETECTOR->init(Landroid/app/Application;)V",
             )
         }

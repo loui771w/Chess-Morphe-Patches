@@ -27,6 +27,7 @@ public final class Features {
     public static final String PREMIUM_UNLOCK = "premium_unlock";
     public static final String GAME_REVIEW = "game_review";
     public static final String SHAKE_TO_ANALYZE = "shake_to_analyze";
+    public static final String SHAKE_THRESHOLD = "shake_threshold";
 
     public static final String PAGE_HOME = "home";
     public static final String PAGE_TABS = "tabs";
@@ -104,7 +105,7 @@ public final class Features {
         new Feature(STOCKFISH, "Games", "glyph_device_chip", "Stockfish analysis",
             "Stockfish 19 on your phone, offline: best-move arrows on finished games, the analysis boards, "
                 + "the game explorer and Game Review (in a Lichess review, on the moves Lichess didn't mark), "
-                + "and an eval bar where chess.com has none of its own. Never during a game or in puzzles.",
+                + "and an eval bar where chess.com has none of its own.",
             PAGE_STOCKFISH, Features::stockfishPatched),
         new Feature(LICHESS_PUZZLES, "Games", "glyph_game_type_puzzle", "Lichess Puzzles",
             "Puzzles from Lichess is the Puzzles tab's big button: Lichess's puzzles in chess.com's "
@@ -128,10 +129,6 @@ public final class Features {
                 + "Lichess leaves unmarked Best, Excellent or Good, as chess.com does. Reviews are saved, so a game opens "
                 + "straight away the next time.",
             PAGE_GAME_REVIEW, Features::gameReviewPatched),
-        new Feature(SHAKE_TO_ANALYZE, "Games", "glyph_device_shake", "Shake to analyze",
-            "Shake your phone during a game to get Stockfish's best move as a toast. "
-                + "Requires Stockfish analysis to be enabled.",
-            null, Features::shakeToAnalyzePatched),
         new Feature(LIMIT_TOASTS, "Less clutter", "glyph_message_bubble_fill_pair", "Limits as toasts",
             "When you reach a free limit (Game Review, puzzles, lessons, drills…) a short toast says "
                 + "so instead of a full-screen Premium offer. Promotional pop-ups are not shown.",
@@ -180,6 +177,9 @@ public final class Features {
 
     public static boolean isEnabled(String id) {
         SharedPreferences preferences = preferences();
+        if (id.equals(SHAKE_TO_ANALYZE)) {
+            return preferences != null && preferences.getBoolean(id, false);
+        }
         return preferences == null || preferences.getBoolean(id, true);
     }
 

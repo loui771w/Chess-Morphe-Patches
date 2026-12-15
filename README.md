@@ -26,14 +26,7 @@ they show up in the same source.
 
 Right now it has patches for these apps:
 
-- Chess.com 4.10.29: arrows and marked squares in every game, like on the website. Your own board colors and
-  accent color, pure black backgrounds and the website's Arcade animations. Pick what Home and the bottom bar
-  show and play time controls under a minute. Game Review asks who reviews each game: chess.com, Lichess with your
-  Lichess account, or Stockfish 19 right on your phone, offline and with no daily limit. The Stockfish and Lichess
-  reviews are still in beta. Stockfish also shows its best moves on finished games and the analysis boards, and
-  Lichess's puzzles play offline in chess.com's own puzzle screen. Every bot can be played, Play Coach has no daily limit and content the app itself keeps for
-  Premium opens up. No ads, rating prompts or Premium upsells, and a clone option installs it next to the real
-  app. You turn it all on and off under More, Noam's Patches.
+- Chess.com 4.10.29: adds new Stockfish options and settings
 - Block Blast 11.0.8: Classic trays are dealt by the iOS version's own game code, which runs inside the app, and
   you get the iOS version's color, block, menu and animation themes and its extra effects. No ads, no revive
   offer, no impossible trays, a quicker game over and an optional fake best score that keeps your real one
