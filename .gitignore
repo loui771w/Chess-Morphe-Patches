@@ -7,6 +7,9 @@ local.properties
 *.mpe
 *.log
 
+# macOS
+.DS_Store
+
 # Gboard's native libraries and network helper app, built on the phone from gboard/
 /patches/src/main/resources/nogoogle-native/
 /patches/src/main/resources/nogoogle-helper/
