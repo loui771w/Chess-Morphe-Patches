@@ -209,7 +209,7 @@ public final class Analysis {
         wanted = null;
     }
 
-    private static int depth() {
+    public static int depth() {
         return DEPTHS[depthIndex()];
     }
 

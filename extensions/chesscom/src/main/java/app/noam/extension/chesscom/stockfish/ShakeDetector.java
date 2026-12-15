@@ -111,7 +111,7 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
             return;
         }
 
-        Object board = BoardViews.host(boardView);
+        Object board = BoardViews.host((ViewGroup) boardView);
         if (board == null) {
             // Try the view itself for v2 board
             if (BoardViews.V2_BOARD.equals(boardView.getClass().getName())) {

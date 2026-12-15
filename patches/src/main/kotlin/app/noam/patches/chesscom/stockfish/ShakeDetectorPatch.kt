@@ -5,7 +5,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.noam.patches.chesscom.misc.extension.MainApplicationOnCreateFingerprint
 import app.noam.patches.chesscom.shared.Constants
+import app.noam.patches.chesscom.shared.markFeaturePatched
 import app.noam.patches.chesscom.shared.indexOfFirstOrThrow
+import app.noam.patches.chesscom.shared.methodReference
 import com.android.tools.smali.dexlib2.Opcode
 
 /** The extension's ShakeDetector class. */
