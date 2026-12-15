@@ -166,7 +166,7 @@ public final class Analysis {
     }
 
     /** The position as a FEN with all six fields, or null. */
-    private static String fen(Object position) {
+    public static String fen(Object position) {
         try {
             if (fenGetter == null) fenGetter = findFenGetter(position.getClass());
             if (fenGetter == null) return null;
