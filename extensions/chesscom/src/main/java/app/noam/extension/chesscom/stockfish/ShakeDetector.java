@@ -10,6 +10,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Vibrator;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -105,7 +106,13 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
 
         if (gForce > threshold) {
             lastShakeTime = now;
-            Utils.log("Shake detected: gForce=" + gForce + ", threshold=" + threshold);
+            // Haptic feedback (if enabled)
+            if (Features.isEnabled(Features.SHAKE_HAPTIC)) {
+                try {
+                    Vibrator v = (Vibrator) activityRef.get().getSystemService(Context.VIBRATOR_SERVICE);
+                    if (v != null && v.hasVibrator()) v.vibrate(50);
+                } catch (Throwable ignored) {}
+            }
             analyzeCurrentPosition();
         }
     }
@@ -205,12 +212,9 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                     analyzing = false;
                     if (result.valid() && !result.moves.isEmpty()) {
                         String bestMove = result.moves.get(0);
-                        // Convert UCI (e.g., "e2e4") to from/to squares (a1=0)
                         int[][] moves = uciToSquares(bestMove);
-                        // Show arrow on board using existing Arrows infrastructure
                         Arrows.showEngine(decor, moves, result.score, result.mate, result.over);
-                        // Auto-clear after 5 seconds
-                        mainHandler.postDelayed(() -> Arrows.clearEngine(decor), 5000);
+                        // Stays until next move (Analysis.onPosition clears) or next shake
                     } else if (result.over) {
                         Utils.toast("Game over");
                     } else {
@@ -294,8 +298,7 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         debugInfo.append("\n=== End Debug ===");
         String fullInfo = debugInfo.toString();
         Utils.logError("Shake analysis: " + errorMsg, new Exception(fullInfo));
-        Utils.copyToClipboard(fullInfo);
-        Utils.toast(errorMsg + " (debug info copied to clipboard)");
+        Utils.toast(errorMsg);
     }
 
     /**

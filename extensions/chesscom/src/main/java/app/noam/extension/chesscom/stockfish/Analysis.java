@@ -171,27 +171,14 @@ public final class Analysis {
         if (position == null) return null;
         Class<?> type = position.getClass();
 
-        // Strategy 1: Try patch's method name (cached)
+        // 1. Patch's method name (for V2 board)
         Method getter = findFenGetterByName(type, fenMethod());
         if (getter != null) {
             String fen = invokeAndValidate(position, getter);
             if (fen != null) return fen;
         }
 
-        // Strategy 2: Try common FEN method names
-        for (String name : COMMON_FEN_NAMES) {
-            getter = findFenGetterByName(type, name);
-            if (getter != null) {
-                String fen = invokeAndValidate(position, getter);
-                if (fen != null) {
-                    // Cache the working method name for next time
-                    // (We can't easily update the patch's fenMethod, but we cache the getter)
-                    return fen;
-                }
-            }
-        }
-
-        // Strategy 3: Scan all methods for one returning valid FEN
+        // 2. Scan all no-arg String methods (finds BoardState.toString() on old board)
         return scanForFenGetter(position, type);
     }
 
@@ -226,7 +213,7 @@ public final class Analysis {
 
     private static Method findFenGetterByName(Class<?> type, String name) {
         if (name == null || name.isEmpty()) return null;
-        // 1. Check interfaces (public + package-private)
+        // Check interfaces (public + package-private)
         for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             for (Class<?> implemented : c.getInterfaces()) {
                 try {
@@ -239,7 +226,7 @@ public final class Analysis {
                 } catch (NoSuchMethodException ignored) {}
             }
         }
-        // 2. Check class & superclasses
+        // Check class & superclasses
         for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             try {
                 Method m = c.getDeclaredMethod(name);
@@ -250,26 +237,23 @@ public final class Analysis {
     }
 
     private static String scanForFenGetter(Object position, Class<?> type) {
-        // Collect all no-arg String methods from class, superclasses, and interfaces
         List<Method> candidates = new ArrayList<>();
 
-        // Check all public methods (including inherited from Object like toString())
+        // All public methods (incl. inherited like toString())
         for (Method m : type.getMethods()) {
             if (m.getParameterCount() == 0 && m.getReturnType() == String.class) {
                 candidates.add(m);
             }
         }
 
-        // Also check declared methods on class hierarchy (for package-private/protected)
+        // Declared methods on hierarchy (package-private/protected)
         for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
                 if (m.getParameterCount() == 0 && m.getReturnType() == String.class) {
-                    // Avoid duplicates
                     boolean exists = false;
                     for (Method existing : candidates) {
                         if (existing.getName().equals(m.getName()) && existing.getDeclaringClass().equals(m.getDeclaringClass())) {
-                            exists = true;
-                            break;
+                            exists = true; break;
                         }
                     }
                     if (!exists) candidates.add(m);
@@ -281,8 +265,7 @@ public final class Analysis {
                         boolean exists = false;
                         for (Method existing : candidates) {
                             if (existing.getName().equals(m.getName()) && existing.getDeclaringClass().equals(m.getDeclaringClass())) {
-                                exists = true;
-                                break;
+                                exists = true; break;
                             }
                         }
                         if (!exists) candidates.add(m);
@@ -295,21 +278,12 @@ public final class Analysis {
                 m.setAccessible(true);
                 Object value = m.invoke(position);
                 if (!(value instanceof String)) continue;
-                String raw = ((String) value).trim();
-                Utils.log("FEN scan: " + m.getName() + "() = '" + raw + "'");
-                String fen = normalizeFen(raw);
+                String fen = normalizeFen(((String) value).trim());
                 if (fen != null) return fen;
             } catch (Throwable ignored) {}
         }
-        Utils.log("FEN scan: no valid FEN found among " + candidates.size() + " candidates");
         return null;
     }
-
-    private static final String[] COMMON_FEN_NAMES = {
-        "getFen", "getFEN", "fen", "toFen", "toFEN", "getFenString", "getFENString",
-        "getBoardFen", "getBoardFEN", "boardFen", "boardFEN", "positionFen", "positionFEN",
-        "exportFen", "exportFEN", "toString"  // Last resort - some toString() return FEN
-    };
 
     public static int depthIndex() {
         SharedPreferences preferences = Features.preferences();

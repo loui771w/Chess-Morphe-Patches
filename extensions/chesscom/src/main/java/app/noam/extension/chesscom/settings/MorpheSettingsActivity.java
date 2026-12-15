@@ -470,6 +470,9 @@ public final class MorpheSettingsActivity extends Activity {
             Features.isEnabled(Features.SHAKE_TO_ANALYZE), checked -> Features.setEnabled(Features.SHAKE_TO_ANALYZE, checked)));
         shake.addView(divider(16));
         shake.addView(shakeSensitivitySlider());
+        shake.addView(divider(16));
+        shake.addView(switchRow("Haptic feedback", "Vibrate briefly when shake is detected.",
+            Features.isEnabled(Features.SHAKE_HAPTIC), checked -> Features.setEnabled(Features.SHAKE_HAPTIC, checked)));
 
         list.addView(caption("Stockfish draws its arrows on finished games, the analysis boards, the game "
             + "explorer and Game Review; in a review by Lichess, on the moves Lichess didn't mark. Its eval "

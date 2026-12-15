@@ -28,6 +28,7 @@ public final class Features {
     public static final String GAME_REVIEW = "game_review";
     public static final String SHAKE_TO_ANALYZE = "shake_to_analyze";
     public static final String SHAKE_THRESHOLD = "shake_threshold";
+    public static final String SHAKE_HAPTIC = "shake_haptic";
 
     public static final String PAGE_HOME = "home";
     public static final String PAGE_TABS = "tabs";
@@ -179,6 +180,9 @@ public final class Features {
         SharedPreferences preferences = preferences();
         if (id.equals(SHAKE_TO_ANALYZE)) {
             return preferences != null && preferences.getBoolean(id, false);
+        }
+        if (id.equals(SHAKE_HAPTIC)) {
+            return preferences == null || preferences.getBoolean(id, true);
         }
         return preferences == null || preferences.getBoolean(id, true);
     }
