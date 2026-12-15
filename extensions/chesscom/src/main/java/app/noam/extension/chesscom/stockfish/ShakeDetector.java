@@ -207,7 +207,7 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                     }
                 }
 
-                Engine.Result result = engine.analyse(fen, Analysis.depth(), 1, null);
+                Engine.Result result = engine.analyse(fen, Analysis.depth(), Analysis.lines(), null);
                 mainHandler.post(() -> {
                     analyzing = false;
                     if (result.valid() && !result.moves.isEmpty()) {
