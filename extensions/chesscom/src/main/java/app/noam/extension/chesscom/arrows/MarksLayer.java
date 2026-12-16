@@ -22,8 +22,13 @@ final class MarksLayer extends View {
     private static final float HEAD_LENGTH = 8 * 0.045f;
     private static final float HEAD_HALF_WIDTH = 8 * 0.065f / 2;
     private static final float TAIL_PADDING = 8 * 0.045f;
-    /** Stockfish's lines, best first: blue, fading for the weaker ones. */
-    private static final int[] ENGINE_COLORS = {0xCC1D6FD6, 0x801D6FD6, 0x501D6FD6};
+    /** Engine arrows by rank: distinct hues + fading opacity (80% → 50% → 31% → 20%). */
+    private static final int[] ENGINE_COLORS = {
+        0xCC2ECC71,  // Best: green @ 80%
+        0x80F39C12,  // 2nd: yellow @ 50%
+        0x50E67E22,  // 3rd: orange @ 31%
+        0x33E74C3C   // 4th+: red @ 20%
+    };
 
     private final ViewGroup pieceView;
     private final View board;
@@ -67,13 +72,15 @@ final class MarksLayer extends View {
             return;
         }
         int[][] engine = marks.engineMoves;
+        // Draw from worst to best so best ends up on top
         for (int i = engine.length - 1; i >= 0; i--) {
-            paint.setColor(ENGINE_COLORS[Math.min(i, ENGINE_COLORS.length - 1)]);
-            drawArrow(canvas, engine[i][0], engine[i][1], size, flip);
+            int rank = Math.min(i, ENGINE_COLORS.length - 1);
+            paint.setColor(ENGINE_COLORS[rank]);
+            drawArrow(canvas, engine[i][0], engine[i][1], size, flip, i == 0);
         }
         if (!Float.isNaN(marks.engineScore)) drawEval(canvas, size, flip);
         paint.setColor(Arrows.ARROW_COLOR);
-        for (int[] arrow : marks.arrows) drawArrow(canvas, arrow[0], arrow[1], size, flip);
+        for (int[] arrow : marks.arrows) drawArrow(canvas, arrow[0], arrow[1], size, flip, false);
         if (marks.drawing) {
             // Drawing mode: an orange frame round the board says pieces won't move.
             float width = size * 0.06f;
@@ -81,7 +88,7 @@ final class MarksLayer extends View {
             canvas.drawRect(width / 2, width / 2, size * 8 - width / 2, size * 8 - width / 2, frame);
         }
         if (marks.drawing && marks.start != Board.NONE && marks.current != Board.NONE && marks.current != marks.start) {
-            drawArrow(canvas, marks.start, marks.current, size, flip);
+            drawArrow(canvas, marks.start, marks.current, size, flip, false);
         }
     }
 
@@ -121,7 +128,7 @@ final class MarksLayer extends View {
         return String.format(Locale.ROOT, "%+.1f", score);
     }
 
-    private void drawArrow(Canvas canvas, int from, int to, float size, boolean flip) {
+    private void drawArrow(Canvas canvas, int from, int to, float size, boolean flip, boolean isBest) {
         float fromX = Board.left(from, flip, size) + size / 2, fromY = Board.top(from, flip, size) + size / 2;
         float toX = Board.left(to, flip, size) + size / 2, toY = Board.top(to, flip, size) + size / 2;
         float dx = toX - fromX, dy = toY - fromY;
@@ -162,5 +169,40 @@ final class MarksLayer extends View {
         }
         path.close();
         canvas.drawPath(path, paint);
+
+        // Draw eval label for the best move
+        if (isBest && !Float.isNaN(marks.engineScore)) {
+            drawArrowLabel(canvas, fromX, fromY, toX, toY, size);
+        }
+    }
+
+    /** Draws the evaluation label near the best move arrow tail. */
+    private void drawArrowLabel(Canvas canvas, float fromX, float fromY, float toX, float toY, float size) {
+        String text = scoreText();
+        label.setTextSize(size * 0.22f);
+        float pad = size * 0.06f;
+        float textWidth = label.measureText(text) + 2 * pad;
+        float textHeight = label.getTextSize() + 1.4f * pad;
+
+        // Position at arrow tail, offset perpendicular to arrow direction
+        float dx = toX - fromX, dy = toY - fromY;
+        float length = (float) Math.hypot(dx, dy);
+        if (length <= 0) return;
+
+        float perpX = -dy / length;
+        float perpY = dx / length;
+        float offset = size * 0.45f;
+
+        float labelX = fromX + perpX * offset - textWidth / 2;
+        float labelY = fromY + perpY * offset + textHeight / 2;
+
+        // Keep label on board
+        float margin = size * 0.1f;
+        labelX = Math.max(margin, Math.min(labelX, size * 8 - textWidth - margin));
+        labelY = Math.max(textHeight + margin, Math.min(labelY, size * 8 - margin));
+
+        rect.set(labelX, labelY - textHeight, labelX + textWidth, labelY);
+        canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, pill);
+        canvas.drawText(text, labelX + pad, labelY - pad / 2 - label.ascent(), label);
     }
 }
