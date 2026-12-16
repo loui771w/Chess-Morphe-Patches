@@ -1,0 +1,19 @@
+# Build output
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.mpp
+*.mpe
+*.log
+
+# macOS
+.DS_Store
+
+# Local toolchain, test runs, release files and the script that syncs each app's project into this repo
+/.build-deps/
+/dist/
+/tools/
+
+.idea/
+.vscode/
