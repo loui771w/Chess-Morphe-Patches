@@ -474,17 +474,11 @@ public final class MorpheSettingsActivity extends Activity {
         shake.addView(switchRow("Haptic feedback", "Vibrate briefly when shake is detected.",
             Features.isEnabled(Features.SHAKE_HAPTIC), checked -> Features.setEnabled(Features.SHAKE_HAPTIC, checked)));
 
-        list.addView(header("Background analysis"));
-        LinearLayout bg = card();
-        list.addView(bg, cardParams());
-        bg.addView(switchRow("During live games", "Run Stockfish in background during live games for instant shake reveal.",
-            Analysis.backgroundAnalysisEnabled(), Analysis::setBackgroundAnalysisEnabled));
-
         list.addView(caption("Stockfish draws its arrows on finished games, the analysis boards, the game "
             + "explorer and Game Review; in a review by Lichess, on the moves Lichess didn't mark. Its eval "
             + "bar only shows where chess.com has none, so Game Review and the analysis board keep chess.com's "
-            + "own. It never shows while a game is being played or in puzzles. Deeper searches take longer and "
-            + "use more battery. Background analysis runs during live games only when enabled above."));
+            + "own. Deeper searches take longer and use more battery. Background analysis runs during live "
+            + "games when Shake to Analyze is on."));
     }
 
     /** Returns the current shake threshold (default 20.0 = 2000 stored). */

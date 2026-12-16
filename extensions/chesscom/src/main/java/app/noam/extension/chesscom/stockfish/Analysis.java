@@ -65,7 +65,6 @@ public final class Analysis {
     private static final String LINES = "stockfish_lines";
     private static final String ARROWS = "stockfish_arrows";
     private static final String BAR = "stockfish_bar";
-    private static final String BG_ANALYSIS = "stockfish_bg_analysis";
     /** The engine holds its network in memory, so it stops when nothing has asked for a while. */
     private static final long IDLE_MS = 120_000;
 
@@ -105,9 +104,17 @@ public final class Analysis {
         if (activity == null) return;
         String name = activity.getClass().getName();
         boolean withBar = SCREENS.contains(name);
+        boolean isArrowScreen = ARROW_SCREENS.contains(name);
         boolean isBackground = BACKGROUND_SCREENS.contains(name);
-        if (!withBar && !ARROW_SCREENS.contains(name) && !isBackground) return;
-        // Background analysis only runs if enabled in settings
+        boolean isKnownScreen = withBar || isArrowScreen || isBackground;
+        // If not a known screen, but has a board, treat as background (covers live games with varying class names)
+        // Exclude known screens where we never want analysis (puzzles, etc.)
+        if (!isKnownScreen) {
+            if (isExcludedScreen(name)) return;
+            isBackground = true; // Treat as background: cache for shake, clear on position change
+        }
+        final boolean background = isBackground; // Effectively final for lambda
+        // Background analysis only runs if shake-to-analyze is enabled
         if (isBackground && !backgroundAnalysisEnabled()) return;
         String fen = fen(position);
         if (fen == null) return;
@@ -131,7 +138,14 @@ public final class Analysis {
             if (view != null) Arrows.clearEngine(view);
         });
         // For background screens, only cache (don't show arrows/eval bar)
-        WORKER.execute(() -> analyse(fen, screen, withBar, isBackground));
+        WORKER.execute(() -> analyse(fen, screen, withBar, background));
+    }
+
+    /** Screens where we never run analysis (puzzles, etc.). */
+    private static boolean isExcludedScreen(String name) {
+        return name.contains("puzzle") || name.contains("Puzzle")
+            || name.contains("daily") && name.contains("archive")
+            || name.equals("com.chess.features.lessons.LessonActivity");
     }
 
     private static void analyse(String fen, WeakReference<View> screen, boolean withBar, boolean isBackground) {
@@ -365,13 +379,8 @@ public final class Analysis {
     }
 
     public static boolean backgroundAnalysisEnabled() {
-        SharedPreferences preferences = Features.preferences();
-        return preferences != null && preferences.getBoolean(BG_ANALYSIS, false);
-    }
-
-    public static void setBackgroundAnalysisEnabled(boolean on) {
-        SharedPreferences preferences = Features.preferences();
-        if (preferences != null) preferences.edit().putBoolean(BG_ANALYSIS, on).apply();
-        wanted = null;
+        // Background analysis only runs when shake-to-analyze is enabled
+        // (no point caching if you can't shake to see it)
+        return Features.isEnabled(Features.SHAKE_TO_ANALYZE);
     }
 }

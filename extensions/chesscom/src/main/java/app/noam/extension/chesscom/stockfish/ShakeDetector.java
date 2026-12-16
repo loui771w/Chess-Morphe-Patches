@@ -209,6 +209,9 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         }
         debugInfo.append("FEN: ").append(fen).append("\n");
 
+        // Clear any old shake results before showing new ones (handles turn switch without position callback)
+        mainHandler.post(() -> Arrows.clearEngine(decor));
+
         // Check cache first for instant reveal
         Engine.Result cached = getCachedResult(fen);
         if (cached != null) {
@@ -237,6 +240,8 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                 mainHandler.post(() -> {
                     analyzing = false;
                     if (result.valid() && !result.moves.isEmpty()) {
+                        // Clear again in case position changed during analysis
+                        Arrows.clearEngine(decor);
                         // Show ALL lines (not just best move) + eval bar
                         Analysis.publishShake(fen, result, decor);
                     } else if (result.over) {
