@@ -239,6 +239,12 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                 cacheResult(fen, result);
                 mainHandler.post(() -> {
                     analyzing = false;
+                    // Verify position hasn't changed during analysis (e.g., bot moved)
+                    String currentFen = getCurrentFen(decor);
+                    if (currentFen == null || !currentFen.equals(fen)) {
+                        // Position changed, don't show stale analysis
+                        return;
+                    }
                     if (result.valid() && !result.moves.isEmpty()) {
                         // Clear again in case position changed during analysis
                         Arrows.clearEngine(decor);
@@ -361,6 +367,19 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
             }
         }
         return null;
+    }
+
+    /**
+     * Gets the current FEN from the board on screen, or null if not available.
+     */
+    private String getCurrentFen(View decor) {
+        View boardView = findBoardView(decor);
+        if (boardView == null) return null;
+        Object board = getBoardFromView(boardView, new StringBuilder());
+        if (board == null) return null;
+        Object position = BoardViews.position(board);
+        if (position == null) return null;
+        return Analysis.fen(position);
     }
 
     // ActivityLifecycleCallbacks implementation
