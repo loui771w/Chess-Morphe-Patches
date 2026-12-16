@@ -110,12 +110,15 @@ public final class Analysis {
         String fen = fen(position);
         if (fen == null) return;
         View decor = activity.getWindow().getDecorView();
+
+        // Always clear old engine arrows on any position change
+        MAIN.post(() -> Arrows.clearEngine(decor));
+
         // In a review by Lichess's servers chess.com shows Lichess's better move on each move Lichess
         // marked; Stockfish looks at the other positions live.
         if (name.equals(REVIEW_SCREEN) && GameReview.lichessReview() && GameReview.lichessArrow(fen)) {
             wanted = null;
             if (searching) ENGINE.stopSearch();
-            MAIN.post(() -> Arrows.clearEngine(decor));
             return;
         }
         if (fen.equals(wanted) && wantedScreen.get() == decor) return;
@@ -124,10 +127,6 @@ public final class Analysis {
         wantedScreen = screen;
         if (searching) ENGINE.stopSearch();
         MAIN.removeCallbacks(IDLE);
-        MAIN.post(() -> {
-            View view = screen.get();
-            if (view != null) Arrows.clearEngine(view);
-        });
         // Live games: only clear shake arrows, don't start analysis
         if (!isLiveGame) {
             WORKER.execute(() -> analyse(fen, screen, withBar));

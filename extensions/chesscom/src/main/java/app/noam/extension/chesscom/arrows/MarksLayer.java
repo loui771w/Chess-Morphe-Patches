@@ -22,13 +22,8 @@ final class MarksLayer extends View {
     private static final float HEAD_LENGTH = 8 * 0.045f;
     private static final float HEAD_HALF_WIDTH = 8 * 0.065f / 2;
     private static final float TAIL_PADDING = 8 * 0.045f;
-    /** Engine arrows by rank: distinct hues + fading opacity (80% → 50% → 31% → 20%). */
-    private static final int[] ENGINE_COLORS = {
-        0xCC2ECC71,  // Best: green @ 80%
-        0x80F39C12,  // 2nd: yellow @ 50%
-        0x50E67E22,  // 3rd: orange @ 31%
-        0x33E74C3C   // 4th+: red @ 20%
-    };
+    /** Stockfish's lines, best first: blue, fading for the weaker ones. */
+    private static final int[] ENGINE_COLORS = {0xCC1D6FD6, 0x801D6FD6, 0x501D6FD6, 0x331D6FD6};
 
     private final ViewGroup pieceView;
     private final View board;
@@ -168,41 +163,14 @@ final class MarksLayer extends View {
             else path.lineTo(x, y);
         }
         path.close();
-        canvas.drawPath(path, paint);
 
-        // Draw eval label for the best move
-        if (isBest && !Float.isNaN(marks.engineScore)) {
-            drawArrowLabel(canvas, fromX, fromY, toX, toY, size);
+        // Alternative moves get dashed lines
+        if (!isBest) {
+            paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{size * 0.08f, size * 0.08f}, 0));
+        } else {
+            paint.setPathEffect(null);
         }
-    }
-
-    /** Draws the evaluation label near the best move arrow tail. */
-    private void drawArrowLabel(Canvas canvas, float fromX, float fromY, float toX, float toY, float size) {
-        String text = scoreText();
-        label.setTextSize(size * 0.22f);
-        float pad = size * 0.06f;
-        float textWidth = label.measureText(text) + 2 * pad;
-        float textHeight = label.getTextSize() + 1.4f * pad;
-
-        // Position at arrow tail, offset perpendicular to arrow direction
-        float dx = toX - fromX, dy = toY - fromY;
-        float length = (float) Math.hypot(dx, dy);
-        if (length <= 0) return;
-
-        float perpX = -dy / length;
-        float perpY = dx / length;
-        float offset = size * 0.45f;
-
-        float labelX = fromX + perpX * offset - textWidth / 2;
-        float labelY = fromY + perpY * offset + textHeight / 2;
-
-        // Keep label on board
-        float margin = size * 0.1f;
-        labelX = Math.max(margin, Math.min(labelX, size * 8 - textWidth - margin));
-        labelY = Math.max(textHeight + margin, Math.min(labelY, size * 8 - margin));
-
-        rect.set(labelX, labelY - textHeight, labelX + textWidth, labelY);
-        canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, pill);
-        canvas.drawText(text, labelX + pad, labelY - pad / 2 - label.ascent(), label);
+        canvas.drawPath(path, paint);
+        paint.setPathEffect(null);
     }
 }
