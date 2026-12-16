@@ -71,11 +71,11 @@ final class MarksLayer extends View {
         for (int i = engine.length - 1; i >= 0; i--) {
             int rank = Math.min(i, ENGINE_COLORS.length - 1);
             paint.setColor(ENGINE_COLORS[rank]);
-            drawArrow(canvas, engine[i][0], engine[i][1], size, flip, i == 0);
+            drawArrow(canvas, engine[i][0], engine[i][1], size, flip);
         }
         if (!Float.isNaN(marks.engineScore)) drawEval(canvas, size, flip);
         paint.setColor(Arrows.ARROW_COLOR);
-        for (int[] arrow : marks.arrows) drawArrow(canvas, arrow[0], arrow[1], size, flip, false);
+        for (int[] arrow : marks.arrows) drawArrow(canvas, arrow[0], arrow[1], size, flip);
         if (marks.drawing) {
             // Drawing mode: an orange frame round the board says pieces won't move.
             float width = size * 0.06f;
@@ -83,7 +83,7 @@ final class MarksLayer extends View {
             canvas.drawRect(width / 2, width / 2, size * 8 - width / 2, size * 8 - width / 2, frame);
         }
         if (marks.drawing && marks.start != Board.NONE && marks.current != Board.NONE && marks.current != marks.start) {
-            drawArrow(canvas, marks.start, marks.current, size, flip, false);
+            drawArrow(canvas, marks.start, marks.current, size, flip);
         }
     }
 
@@ -123,7 +123,7 @@ final class MarksLayer extends View {
         return String.format(Locale.ROOT, "%+.1f", score);
     }
 
-    private void drawArrow(Canvas canvas, int from, int to, float size, boolean flip, boolean isBest) {
+    private void drawArrow(Canvas canvas, int from, int to, float size, boolean flip) {
         float fromX = Board.left(from, flip, size) + size / 2, fromY = Board.top(from, flip, size) + size / 2;
         float toX = Board.left(to, flip, size) + size / 2, toY = Board.top(to, flip, size) + size / 2;
         float dx = toX - fromX, dy = toY - fromY;
@@ -163,14 +163,6 @@ final class MarksLayer extends View {
             else path.lineTo(x, y);
         }
         path.close();
-
-        // Alternative moves get dashed lines
-        if (!isBest) {
-            paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{size * 0.08f, size * 0.08f}, 0));
-        } else {
-            paint.setPathEffect(null);
-        }
         canvas.drawPath(path, paint);
-        paint.setPathEffect(null);
     }
 }
