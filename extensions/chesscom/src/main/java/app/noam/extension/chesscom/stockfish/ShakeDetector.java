@@ -144,7 +144,14 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         }
         debugInfo.append("FEN: ").append(fen).append("\n");
 
+        // Clear old arrows immediately
+        mainHandler.post(() -> Arrows.clearEngine(decor));
+
         Utils.toast("Analyzing...");
+
+        // Timeout fallback
+        final long timeoutMs = 15000;
+        mainHandler.postDelayed(() -> Utils.toast("Analysis timed out"), timeoutMs);
 
         WORKER.execute(() -> {
             try {
@@ -158,6 +165,7 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
 
                 Engine.Result result = engine.analyse(fen, Analysis.depth(), Analysis.lines(), null);
                 mainHandler.post(() -> {
+                    // Remove the timeout toast by showing the actual result
                     if (result.valid() && !result.moves.isEmpty()) {
                         int[][] moves = Analysis.squares(result.moves);
                         Analysis.publishShake(fen, result, decor);
@@ -168,7 +176,7 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                     }
                 });
             } catch (Throwable t) {
-                mainHandler.post(() -> Utils.toast("Analysis failed"));
+                mainHandler.post(() -> Utils.toast("Analysis failed: " + t.getMessage()));
                 Utils.logError("Shake analysis failed", t);
             }
         });

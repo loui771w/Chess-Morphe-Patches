@@ -41,6 +41,15 @@ public final class Analysis {
     ));
     private static final String REVIEW_SCREEN = "com.chess.gamereview.v2.GameReviewActivity";
     /**
+     * Live game screens (vs person or bot) - only clear shake arrows on position change.
+     * No auto-analysis; shake-to-analyze handles that.
+     */
+    private static final Set<String> LIVE_GAME_SCREENS = new HashSet<>(Arrays.asList(
+        "com.chess.features.live.LiveGameActivity",
+        "com.chess.features.versusbots.VersusBotGameActivity",
+        "com.chess.features.versusbots.VersusBotGameActivityV2"
+    ));
+    /**
      * The analysis boards and Game Review draw chess.com's own eval bar, so they only get the arrows;
      * in a review by Lichess's servers, only on the moves Lichess did not mark.
      */
@@ -96,7 +105,8 @@ public final class Analysis {
         String name = activity.getClass().getName();
         boolean withBar = SCREENS.contains(name);
         boolean isArrowScreen = ARROW_SCREENS.contains(name);
-        if (!withBar && !isArrowScreen) return;
+        boolean isLiveGame = LIVE_GAME_SCREENS.contains(name);
+        if (!withBar && !isArrowScreen && !isLiveGame) return;
         String fen = fen(position);
         if (fen == null) return;
         View decor = activity.getWindow().getDecorView();
@@ -118,7 +128,10 @@ public final class Analysis {
             View view = screen.get();
             if (view != null) Arrows.clearEngine(view);
         });
-        WORKER.execute(() -> analyse(fen, screen, withBar));
+        // Live games: only clear shake arrows, don't start analysis
+        if (!isLiveGame) {
+            WORKER.execute(() -> analyse(fen, screen, withBar));
+        }
     }
 
     private static void analyse(String fen, WeakReference<View> screen, boolean withBar) {
