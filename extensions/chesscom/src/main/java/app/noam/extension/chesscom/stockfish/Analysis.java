@@ -138,19 +138,29 @@ public final class Analysis {
         } finally {
             searching = false;
         }
+        // Also cache for shake reveal
+        ShakeDetector.cacheResult(fen, result);
         publish(fen, result, screen, withBar);
         MAIN.removeCallbacks(IDLE);
         MAIN.postDelayed(IDLE, IDLE_MS);
     }
 
+    /** Called by Analysis for live arrows (no eval bar unless shake). */
     private static void publish(String fen, Engine.Result result, WeakReference<View> screen, boolean withBar) {
         if (!fen.equals(wanted) || !result.valid()) return;
         int[][] moves = arrows() ? squares(result.moves) : new int[0][];
-        float score = withBar && bar() ? result.score : Float.NaN;
+        // Never show eval bar in live analysis; only on shake
         MAIN.post(() -> {
             View view = screen.get();
-            if (view != null && fen.equals(wanted)) Arrows.showEngine(view, moves, score, result.mate, result.over);
+            if (view != null && fen.equals(wanted)) Arrows.showEngine(view, moves, Float.NaN, result.mate, result.over);
         });
+    }
+
+    /** Called by ShakeDetector to show arrows + eval bar for shake reveal. */
+    static void publishShake(String fen, Engine.Result result, View decor) {
+        if (!result.valid()) return;
+        int[][] moves = arrows() ? squares(result.moves) : new int[0][];
+        MAIN.post(() -> Arrows.showEngine(decor, moves, result.score, result.mate, result.over));
     }
 
     /** UCI moves ("e2e4", "e7e8q") as from and to squares (a1 = 0). */

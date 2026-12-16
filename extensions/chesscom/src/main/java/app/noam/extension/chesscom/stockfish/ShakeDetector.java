@@ -34,6 +34,9 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
 
     private static ShakeDetector instance;
 
+    // Background analysis cache: FEN -> Engine.Result
+    private static final java.util.Map<String, Engine.Result> analysisCache = new java.util.concurrent.ConcurrentHashMap<>();
+
     private final SensorManager sensorManager;
     private final Sensor accelerometer;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -50,6 +53,19 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         t.setPriority(Thread.MIN_PRIORITY);
         return t;
     });
+
+    /** Called by Analysis to cache background analysis result. */
+    public static void cacheResult(String fen, Engine.Result result) {
+        if (fen != null && result != null && result.valid()) {
+            analysisCache.put(fen, result);
+        }
+    }
+
+    /** Retrieves cached result for a FEN, or null if not cached. */
+    public static Engine.Result getCachedResult(String fen) {
+        if (fen == null) return null;
+        return analysisCache.get(fen);
+    }
 
     private static float getShakeThreshold() {
         SharedPreferences prefs = Features.preferences();
@@ -193,6 +209,14 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         }
         debugInfo.append("FEN: ").append(fen).append("\n");
 
+        // Check cache first for instant reveal
+        Engine.Result cached = getCachedResult(fen);
+        if (cached != null) {
+            // Instant reveal from cache: show all lines + eval bar
+            Analysis.publishShake(fen, cached, decor);
+            return;
+        }
+
         analyzing = true;
         WORKER.execute(() -> {
             try {
@@ -208,13 +232,13 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                 }
 
                 Engine.Result result = engine.analyse(fen, Analysis.depth(), Analysis.lines(), null);
+                // Cache for future shakes
+                cacheResult(fen, result);
                 mainHandler.post(() -> {
                     analyzing = false;
                     if (result.valid() && !result.moves.isEmpty()) {
-                        String bestMove = result.moves.get(0);
-                        int[][] moves = uciToSquares(bestMove);
-                        Arrows.showEngine(decor, moves, result.score, result.mate, result.over);
-                        // Stays until next move (Analysis.onPosition clears) or next shake
+                        // Show ALL lines (not just best move) + eval bar
+                        Analysis.publishShake(fen, result, decor);
                     } else if (result.over) {
                         Utils.toast("Game over");
                     } else {
