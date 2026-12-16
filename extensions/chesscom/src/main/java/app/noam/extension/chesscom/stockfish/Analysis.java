@@ -39,15 +39,6 @@ public final class Analysis {
         "com.chess.features.live.archive.ArchivedLiveGameActivity",
         "com.chess.features.versusbots.archive.ArchivedBotGameActivityV2"
     ));
-    /**
-     * Live game screens (vs person or bot) where we run background analysis for instant shake reveal.
-     * Arrows and eval bar are NOT shown automatically; only cached for shake-to-analyze.
-     */
-    private static final Set<String> BACKGROUND_SCREENS = new HashSet<>(Arrays.asList(
-        "com.chess.features.live.LiveGameActivity",
-        "com.chess.features.versusbots.VersusBotGameActivity",
-        "com.chess.features.versusbots.VersusBotGameActivityV2"
-    ));
     private static final String REVIEW_SCREEN = "com.chess.gamereview.v2.GameReviewActivity";
     /**
      * The analysis boards and Game Review draw chess.com's own eval bar, so they only get the arrows;
@@ -105,17 +96,7 @@ public final class Analysis {
         String name = activity.getClass().getName();
         boolean withBar = SCREENS.contains(name);
         boolean isArrowScreen = ARROW_SCREENS.contains(name);
-        boolean isBackground = BACKGROUND_SCREENS.contains(name);
-        boolean isKnownScreen = withBar || isArrowScreen || isBackground;
-        // If not a known screen, but has a board, treat as background (covers live games with varying class names)
-        // Exclude known screens where we never want analysis (puzzles, etc.)
-        if (!isKnownScreen) {
-            if (isExcludedScreen(name)) return;
-            isBackground = true; // Treat as background: cache for shake, clear on position change
-        }
-        final boolean background = isBackground; // Effectively final for lambda
-        // Background analysis only runs if shake-to-analyze is enabled
-        if (isBackground && !backgroundAnalysisEnabled()) return;
+        if (!withBar && !isArrowScreen) return;
         String fen = fen(position);
         if (fen == null) return;
         View decor = activity.getWindow().getDecorView();
@@ -137,18 +118,10 @@ public final class Analysis {
             View view = screen.get();
             if (view != null) Arrows.clearEngine(view);
         });
-        // For background screens, only cache (don't show arrows/eval bar)
-        WORKER.execute(() -> analyse(fen, screen, withBar, background));
+        WORKER.execute(() -> analyse(fen, screen, withBar));
     }
 
-    /** Screens where we never run analysis (puzzles, etc.). */
-    private static boolean isExcludedScreen(String name) {
-        return name.contains("puzzle") || name.contains("Puzzle")
-            || name.contains("daily") && name.contains("archive")
-            || name.equals("com.chess.features.lessons.LessonActivity");
-    }
-
-    private static void analyse(String fen, WeakReference<View> screen, boolean withBar, boolean isBackground) {
+    private static void analyse(String fen, WeakReference<View> screen, boolean withBar) {
         if (!fen.equals(wanted)) return;
         Context context = Utils.context();
         if (context == null) return;
@@ -162,18 +135,11 @@ public final class Analysis {
         searching = true;
         Engine.Result result;
         try {
-            result = ENGINE.analyse(fen, depth(), lines(), partial -> {
-                if (!isBackground) publish(fen, partial, screen, withBar);
-            });
+            result = ENGINE.analyse(fen, depth(), lines(), partial -> publish(fen, partial, screen, withBar));
         } finally {
             searching = false;
         }
-        // Cache for shake reveal (always cache, even for background)
-        ShakeDetector.cacheResult(fen, result);
-        // Only publish (show arrows/eval bar) for non-background screens
-        if (!isBackground) {
-            publish(fen, result, screen, withBar);
-        }
+        publish(fen, result, screen, withBar);
         MAIN.removeCallbacks(IDLE);
         MAIN.postDelayed(IDLE, IDLE_MS);
     }
@@ -197,7 +163,7 @@ public final class Analysis {
     }
 
     /** UCI moves ("e2e4", "e7e8q") as from and to squares (a1 = 0). */
-    private static int[][] squares(List<String> moves) {
+    static int[][] squares(List<String> moves) {
         int[][] squares = new int[moves.size()][];
         for (int i = 0; i < squares.length; i++) {
             String move = moves.get(i);
@@ -376,11 +342,5 @@ public final class Analysis {
         SharedPreferences preferences = Features.preferences();
         if (preferences != null) preferences.edit().putBoolean(BAR, on).apply();
         wanted = null;
-    }
-
-    public static boolean backgroundAnalysisEnabled() {
-        // Background analysis only runs when shake-to-analyze is enabled
-        // (no point caching if you can't shake to see it)
-        return Features.isEnabled(Features.SHAKE_TO_ANALYZE);
     }
 }

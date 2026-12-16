@@ -28,13 +28,10 @@ import app.noam.extension.chesscom.board.BoardViews;
  * Detects shake gestures and triggers Stockfish analysis of the current board position.
  */
 public final class ShakeDetector implements SensorEventListener, Application.ActivityLifecycleCallbacks {
-    private static final float DEFAULT_SHAKE_THRESHOLD = 20.0f; // m/s^2 - higher default to avoid accidental triggers
-    private static final long SHAKE_COOLDOWN_MS = 2000; // Minimum time between shakes
+    private static final float DEFAULT_SHAKE_THRESHOLD = 20.0f; // m/s^2
+    private static final long SHAKE_COOLDOWN_MS = 2000;
 
     private static ShakeDetector instance;
-
-    // Background analysis cache: FEN -> Engine.Result
-    private static final java.util.Map<String, Engine.Result> analysisCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final SensorManager sensorManager;
     private final Sensor accelerometer;
@@ -52,37 +49,11 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         return t;
     });
 
-    /** Called by Analysis to cache background analysis result. */
-    public static void cacheResult(String fen, Engine.Result result) {
-        if (fen != null && result != null && result.valid()) {
-            analysisCache.put(fen, result);
-        }
-    }
-
-    /** Retrieves cached result for a FEN, or null if not cached. */
-    public static Engine.Result getCachedResult(String fen) {
-        if (fen == null) return null;
-        return analysisCache.get(fen);
-    }
-
-    private static float getShakeThreshold() {
-        SharedPreferences prefs = Features.preferences();
-        if (prefs == null) return DEFAULT_SHAKE_THRESHOLD;
-        int stored = prefs.getInt(Features.SHAKE_THRESHOLD, -1);
-        if (stored < 0) return DEFAULT_SHAKE_THRESHOLD;
-        // Stored as int (threshold * 100), so 12.0f = 1200
-        return stored / 100f;
-    }
-
     private ShakeDetector(Context context) {
         sensorManager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
         accelerometer = sensorManager != null ? sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) : null;
     }
 
-    /**
-     * Initializes the shake detector and registers it as an activity lifecycle callback.
-     * Called from MainApplication.onCreate via the patch.
-     */
     public static void init(Application app) {
         if (instance != null) return;
         instance = new ShakeDetector(app);
@@ -120,7 +91,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
 
         if (gForce > threshold) {
             lastShakeTime = now;
-            // Haptic feedback (if enabled)
             if (Features.isEnabled(Features.SHAKE_HAPTIC)) {
                 try {
                     Vibrator v = (Vibrator) activityRef.get().getSystemService(Context.VIBRATOR_SERVICE);
@@ -161,7 +131,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         Object position = BoardViews.position(board);
         if (position == null) {
             debugInfo.append("ERROR: Board position is null\n");
-            debugInfo.append("Board class: ").append(board.getClass().getName()).append("\n");
             copyAndShowError(debugInfo, "No position available");
             return;
         }
@@ -170,84 +139,57 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         String fen = Analysis.fen(position);
         if (fen == null) {
             debugInfo.append("ERROR: Could not read FEN from position\n");
-            debugInfo.append("Position class: ").append(position.getClass().getName()).append("\n");
-            debugInfo.append("Position superclass: ").append(position.getClass().getSuperclass().getName()).append("\n");
-            debugInfo.append("Position interfaces: ");
-            for (Class<?> iface : position.getClass().getInterfaces()) {
-                debugInfo.append(iface.getName()).append(", ");
-            }
-            debugInfo.append("\n");
-            debugInfo.append("FEN method name (from patch): '").append(Analysis.fenMethod()).append("'\n");
-
-            // Debug: show all methods on interfaces that return String
-            debugInfo.append("\n--- Methods returning String on interfaces ---\n");
-            for (Class<?> iface : position.getClass().getInterfaces()) {
-                debugInfo.append("Interface: ").append(iface.getName()).append("\n");
-                for (Method m : iface.getMethods()) {
-                    if (m.getReturnType() == String.class) {
-                        debugInfo.append("  ").append(m.getName()).append("()\n");
-                    }
-                }
-            }
-
-            // Debug: show all methods on the class itself that return String
-            debugInfo.append("\n--- Methods returning String on class ---\n");
-            for (Class<?> c = position.getClass(); c != null; c = c.getSuperclass()) {
-                debugInfo.append("Class: ").append(c.getName()).append("\n");
-                for (Method m : c.getDeclaredMethods()) {
-                    if (m.getReturnType() == String.class) {
-                        debugInfo.append("  ").append(m.getName()).append("()\n");
-                    }
-                }
-            }
-
             copyAndShowError(debugInfo, "Could not read position");
             return;
         }
         debugInfo.append("FEN: ").append(fen).append("\n");
 
-        // Clear any old shake results before showing new ones (handles turn switch without position callback)
-        mainHandler.post(() -> Arrows.clearEngine(decor));
+        Utils.toast("Analyzing...");
 
-        // Check cache first for instant reveal
-        Engine.Result cached = getCachedResult(fen);
-        if (cached != null) {
-            // Instant reveal from cache: show all lines + eval bar
-            Analysis.publishShake(fen, cached, decor);
-            return;
-        }
+        WORKER.execute(() -> {
+            try {
+                if (!engine.ready()) {
+                    Context context = Utils.context();
+                    if (context == null || !engine.start(context)) {
+                        mainHandler.post(() -> Utils.toast("Stockfish could not start"));
+                        return;
+                    }
+                }
 
-        // Not cached yet - background analysis is running (or will run on next position change).
-        // Don't start new analysis on shake - avoids race conditions.
-        // Just show a hint and let user shake again when cache is ready.
-        Utils.toast("Analyzing position... shake again in a moment");
+                Engine.Result result = engine.analyse(fen, Analysis.depth(), Analysis.lines(), null);
+                mainHandler.post(() -> {
+                    if (result.valid() && !result.moves.isEmpty()) {
+                        int[][] moves = Analysis.squares(result.moves);
+                        Analysis.publishShake(fen, result, decor);
+                    } else if (result.over) {
+                        Utils.toast("Game over");
+                    } else {
+                        Utils.toast("No moves found");
+                    }
+                });
+            } catch (Throwable t) {
+                mainHandler.post(() -> Utils.toast("Analysis failed"));
+                Utils.logError("Shake analysis failed", t);
+            }
+        });
     }
 
-    /**
-     * Gets the board object from a board view.
-     * For old ChessBoardView: finds its PieceView child (which has custom getParent()).
-     * For V2 board: the view itself is the board.
-     */
     private Object getBoardFromView(View boardView, StringBuilder debugInfo) {
         String className = boardView.getClass().getName();
 
-        // V2 board: the view itself is the board
         if (BoardViews.V2_BOARD.equals(className)) {
             debugInfo.append("Using V2 board directly\n");
             return boardView;
         }
 
-        // Old ChessBoardView: find its PieceView child
         if (BoardViews.CHESS_BOARD_VIEW.equals(className) && boardView instanceof ViewGroup) {
             ViewGroup chessBoardView = (ViewGroup) boardView;
             debugInfo.append("Old ChessBoardView found, searching for PieceView child...\n");
 
-            // Look for a child that has a custom getParent() method (not ViewParent)
             for (int i = 0; i < chessBoardView.getChildCount(); i++) {
                 View child = chessBoardView.getChildAt(i);
                 debugInfo.append("  Child ").append(i).append(": ").append(child.getClass().getName()).append("\n");
 
-                // Check if this child has a getParent() method that returns non-ViewParent
                 try {
                     for (Method method : child.getClass().getMethods()) {
                         if ("getParent".equals(method.getName())
@@ -266,7 +208,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
                 }
             }
 
-            // Fallback: try BoardViews.host on the ChessBoardView itself (might work in some versions)
             debugInfo.append("  Trying BoardViews.host on ChessBoardView directly...\n");
             Object board = BoardViews.host(chessBoardView);
             if (board != null) {
@@ -286,23 +227,14 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         Utils.toast(errorMsg);
     }
 
-    /**
-     * Converts a UCI move (e.g., "e2e4") to from/to squares array where a1=0.
-     */
-    private static int[][] uciToSquares(String uci) {
-        if (uci == null || uci.length() < 4) return new int[0][];
-        int fromFile = uci.charAt(0) - 'a';
-        int fromRank = uci.charAt(1) - '1';
-        int toFile = uci.charAt(2) - 'a';
-        int toRank = uci.charAt(3) - '1';
-        int from = fromFile + 8 * fromRank;
-        int to = toFile + 8 * toRank;
-        return new int[][]{{from, to}};
+    private static float getShakeThreshold() {
+        SharedPreferences prefs = Features.preferences();
+        if (prefs == null) return DEFAULT_SHAKE_THRESHOLD;
+        int stored = prefs.getInt(Features.SHAKE_THRESHOLD, -1);
+        if (stored < 0) return DEFAULT_SHAKE_THRESHOLD;
+        return stored / 100f;
     }
 
-    /**
-     * Finds a ChessBoardView in the view hierarchy.
-     */
     private View findBoardView(View root) {
         if (root == null) return null;
         String className = root.getClass().getName();
@@ -318,8 +250,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
         }
         return null;
     }
-
-    // ActivityLifecycleCallbacks implementation
 
     @Override
     public void onActivityCreated(Activity activity, android.os.Bundle savedInstanceState) {}
