@@ -1,4 +1,4 @@
-<h1 align="center">Noam's Morphe Patches (Fork)</h1>
+<h1 align="center">Chess Morphe Patches</h1>
 
 <p align="center">
   <a href="https://github.com/loui771w/Chess-Morphe-Patches/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/loui771w/Chess-Morphe-Patches?label=release"></a>
@@ -13,7 +13,7 @@
 This is a modified patch of Noam's, which focuses on chess.com only.
 
 
-## [Open this link to add this repo to Morphe](https://morphe.software/add-source?github=loui771w/Chess-Morphe-Patches&name=Noam%27s%20Morphe%20Patches%20(Fork))
+## [Open this link to add this repo to Morphe](https://morphe.software/add-source?github=loui771w/Chess-Morphe-Patches&name=Chess%20Morphe%20Patches)
 
 ## What's in it
 
@@ -22,7 +22,7 @@ This is a modified patch of Noam's, which focuses on chess.com only.
 ## Getting it
 
 1. Install Morphe Manager from [morphe.software](https://morphe.software).
-2. On your phone, open [this link](https://morphe.software/add-source?github=loui771w/Chess-Morphe-Patches&name=Noam%27s%20Morphe%20Patches%20(Fork)) to add the source, or add `https://github.com/loui771w/Chess-Morphe-Patches` under Patch sources yourself.
+2. On your phone, open [this link](https://morphe.software/add-source?github=loui771w/Chess-Morphe-Patches&name=Chess%20Morphe%20Patches) to add the source, or add `https://github.com/loui771w/Chess-Morphe-Patches` under Patch sources yourself.
 3. Pick the app and the patches you want, and patch it.
 
 Each app needs the version listed above, and you have to start from the stock app: patching a copy you already patched doesn't work, so if Manager picks your installed patched app, choose the original APK instead. Morphe Manager signs what it patches with its own key, so if the app is already installed with a different signature, like the Play Store version, uninstall it first.
