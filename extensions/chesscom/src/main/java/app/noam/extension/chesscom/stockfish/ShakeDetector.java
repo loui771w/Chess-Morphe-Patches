@@ -30,7 +30,6 @@ import app.noam.extension.chesscom.board.BoardViews;
 public final class ShakeDetector implements SensorEventListener, Application.ActivityLifecycleCallbacks {
     private static final float DEFAULT_SHAKE_THRESHOLD = 20.0f; // m/s^2 - higher default to avoid accidental triggers
     private static final long SHAKE_COOLDOWN_MS = 2000; // Minimum time between shakes
-    private static final long ANALYSIS_TIMEOUT_MS = 10_000; // Max time to wait for analysis
 
     private static ShakeDetector instance;
 
@@ -44,7 +43,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
     private final Runnable idle = () -> WORKER.execute(engine::quit);
 
     private volatile long lastShakeTime = 0;
-    private volatile boolean analyzing = false;
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
 
     private static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -137,7 +135,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
     public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private void analyzeCurrentPosition() {
-        if (analyzing) return;
         Activity activity = activityRef.get();
         if (activity == null || activity.isFinishing()) return;
 
@@ -220,57 +217,10 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
             return;
         }
 
-        analyzing = true;
-        WORKER.execute(() -> {
-            try {
-                if (!engine.ready()) {
-                    Context context = Utils.context();
-                    if (context == null || !engine.start(context)) {
-                        mainHandler.post(() -> {
-                            analyzing = false;
-                            Utils.toast("Stockfish could not start");
-                        });
-                        return;
-                    }
-                }
-
-                Engine.Result result = engine.analyse(fen, Analysis.depth(), Analysis.lines(), null);
-                // Cache for future shakes
-                cacheResult(fen, result);
-                mainHandler.post(() -> {
-                    analyzing = false;
-                    // Verify position hasn't changed during analysis (e.g., bot moved)
-                    String currentFen = getCurrentFen(decor);
-                    if (currentFen == null || !currentFen.equals(fen)) {
-                        // Position changed, don't show stale analysis
-                        return;
-                    }
-                    if (result.valid() && !result.moves.isEmpty()) {
-                        // Clear again in case position changed during analysis
-                        Arrows.clearEngine(decor);
-                        // Show ALL lines (not just best move) + eval bar
-                        Analysis.publishShake(fen, result, decor);
-                    } else if (result.over) {
-                        Utils.toast("Game over");
-                    } else {
-                        Utils.toast("No moves found");
-                    }
-                });
-            } catch (Throwable t) {
-                analyzing = false;
-                mainHandler.post(() -> Utils.toast("Analysis failed"));
-                Utils.logError("Shake analysis failed", t);
-            }
-        });
-
-        // Timeout fallback
-        mainHandler.postDelayed(() -> {
-            if (analyzing) {
-                analyzing = false;
-                engine.stopSearch();
-                Utils.toast("Analysis timed out");
-            }
-        }, ANALYSIS_TIMEOUT_MS);
+        // Not cached yet - background analysis is running (or will run on next position change).
+        // Don't start new analysis on shake - avoids race conditions.
+        // Just show a hint and let user shake again when cache is ready.
+        Utils.toast("Analyzing position... shake again in a moment");
     }
 
     /**
@@ -367,19 +317,6 @@ public final class ShakeDetector implements SensorEventListener, Application.Act
             }
         }
         return null;
-    }
-
-    /**
-     * Gets the current FEN from the board on screen, or null if not available.
-     */
-    private String getCurrentFen(View decor) {
-        View boardView = findBoardView(decor);
-        if (boardView == null) return null;
-        Object board = getBoardFromView(boardView, new StringBuilder());
-        if (board == null) return null;
-        Object position = BoardViews.position(board);
-        if (position == null) return null;
-        return Analysis.fen(position);
     }
 
     // ActivityLifecycleCallbacks implementation
