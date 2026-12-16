@@ -39,6 +39,15 @@ public final class Analysis {
         "com.chess.features.live.archive.ArchivedLiveGameActivity",
         "com.chess.features.versusbots.archive.ArchivedBotGameActivityV2"
     ));
+    /**
+     * Live game screens (vs person or bot) where we run background analysis for instant shake reveal.
+     * Arrows and eval bar are NOT shown automatically; only cached for shake-to-analyze.
+     */
+    private static final Set<String> BACKGROUND_SCREENS = new HashSet<>(Arrays.asList(
+        "com.chess.features.live.LiveGameActivity",
+        "com.chess.features.versusbots.VersusBotGameActivity",
+        "com.chess.features.versusbots.VersusBotGameActivityV2"
+    ));
     private static final String REVIEW_SCREEN = "com.chess.gamereview.v2.GameReviewActivity";
     /**
      * The analysis boards and Game Review draw chess.com's own eval bar, so they only get the arrows;
@@ -56,6 +65,7 @@ public final class Analysis {
     private static final String LINES = "stockfish_lines";
     private static final String ARROWS = "stockfish_arrows";
     private static final String BAR = "stockfish_bar";
+    private static final String BG_ANALYSIS = "stockfish_bg_analysis";
     /** The engine holds its network in memory, so it stops when nothing has asked for a while. */
     private static final long IDLE_MS = 120_000;
 
@@ -95,7 +105,10 @@ public final class Analysis {
         if (activity == null) return;
         String name = activity.getClass().getName();
         boolean withBar = SCREENS.contains(name);
-        if (!withBar && !ARROW_SCREENS.contains(name)) return;
+        boolean isBackground = BACKGROUND_SCREENS.contains(name);
+        if (!withBar && !ARROW_SCREENS.contains(name) && !isBackground) return;
+        // Background analysis only runs if enabled in settings
+        if (isBackground && !backgroundAnalysisEnabled()) return;
         String fen = fen(position);
         if (fen == null) return;
         View decor = activity.getWindow().getDecorView();
@@ -117,10 +130,11 @@ public final class Analysis {
             View view = screen.get();
             if (view != null) Arrows.clearEngine(view);
         });
-        WORKER.execute(() -> analyse(fen, screen, withBar));
+        // For background screens, only cache (don't show arrows/eval bar)
+        WORKER.execute(() -> analyse(fen, screen, withBar, isBackground));
     }
 
-    private static void analyse(String fen, WeakReference<View> screen, boolean withBar) {
+    private static void analyse(String fen, WeakReference<View> screen, boolean withBar, boolean isBackground) {
         if (!fen.equals(wanted)) return;
         Context context = Utils.context();
         if (context == null) return;
@@ -134,13 +148,18 @@ public final class Analysis {
         searching = true;
         Engine.Result result;
         try {
-            result = ENGINE.analyse(fen, depth(), lines(), partial -> publish(fen, partial, screen, withBar));
+            result = ENGINE.analyse(fen, depth(), lines(), partial -> {
+                if (!isBackground) publish(fen, partial, screen, withBar);
+            });
         } finally {
             searching = false;
         }
-        // Also cache for shake reveal
+        // Cache for shake reveal (always cache, even for background)
         ShakeDetector.cacheResult(fen, result);
-        publish(fen, result, screen, withBar);
+        // Only publish (show arrows/eval bar) for non-background screens
+        if (!isBackground) {
+            publish(fen, result, screen, withBar);
+        }
         MAIN.removeCallbacks(IDLE);
         MAIN.postDelayed(IDLE, IDLE_MS);
     }
@@ -342,6 +361,17 @@ public final class Analysis {
     public static void setBar(boolean on) {
         SharedPreferences preferences = Features.preferences();
         if (preferences != null) preferences.edit().putBoolean(BAR, on).apply();
+        wanted = null;
+    }
+
+    public static boolean backgroundAnalysisEnabled() {
+        SharedPreferences preferences = Features.preferences();
+        return preferences != null && preferences.getBoolean(BG_ANALYSIS, false);
+    }
+
+    public static void setBackgroundAnalysisEnabled(boolean on) {
+        SharedPreferences preferences = Features.preferences();
+        if (preferences != null) preferences.edit().putBoolean(BG_ANALYSIS, on).apply();
         wanted = null;
     }
 }
